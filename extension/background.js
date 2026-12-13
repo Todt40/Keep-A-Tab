@@ -172,7 +172,7 @@ async function syncWindow(windowId) {
     return; // Die dadurch ausgelösten Events stoßen den nächsten Abgleich an.
   }
 
-  const spare = await ensureSpare(windowId, spares);
+  const spare = await ensureSpare(windowId, spares, tabs.length);
 
   if (normal.length === 1) {
     if (spare) await setSuccessor(normal[0], spare.id);
@@ -229,7 +229,7 @@ async function recoverLastNormalTab(windowId, tabs, pinned, spares) {
 }
 
 /** Genau einen versteckten, wachen Reserve-Tab pro Fenster sicherstellen. */
-async function ensureSpare(windowId, spares) {
+async function ensureSpare(windowId, spares, endIndex) {
   const [spare, ...extra] = spares;
   await removeTabs(extra);
   if (spare) {
@@ -249,7 +249,9 @@ async function ensureSpare(windowId, spares) {
   let tab;
   try {
     // Ohne URL: Firefox öffnet seinen normalen neuen Tab (wie Strg+T).
-    tab = await browser.tabs.create({ windowId, active: false });
+    // Ganz ans Ende, damit er beim kurzen Auftauchen vor dem Verstecken
+    // keine anderen Tabs in der Tableiste verschiebt.
+    tab = await browser.tabs.create({ windowId, active: false, index: endIndex });
   } catch (err) {
     console.error("Keep Normal Tab: Reserve-Tab nicht erstellt:", err);
     return null;

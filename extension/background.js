@@ -172,7 +172,8 @@ async function syncWindow(windowId) {
     return; // Die dadurch ausgelösten Events stoßen den nächsten Abgleich an.
   }
 
-  const spare = await ensureSpare(windowId, spares, tabs.length);
+  const lastIndex = Math.max(...tabs.map((t) => t.index));
+  const spare = await ensureSpare(windowId, spares, tabs.length, lastIndex);
 
   if (normal.length === 1) {
     if (spare) await setSuccessor(normal[0], spare.id);
@@ -229,10 +230,20 @@ async function recoverLastNormalTab(windowId, tabs, pinned, spares) {
 }
 
 /** Genau einen versteckten, wachen Reserve-Tab pro Fenster sicherstellen. */
-async function ensureSpare(windowId, spares, endIndex) {
+async function ensureSpare(windowId, spares, endIndex, lastIndex) {
   const [spare, ...extra] = spares;
   await removeTabs(extra);
   if (spare) {
+    // Immer ganz am Ende halten: Dann taucht der neue Tab beim Schließen
+    // stets unterhalb des geschlossenen Tabs auf, nie mal oben, mal unten.
+    // (Versteckte Tabs zu verschieben ist unsichtbar.)
+    if (spare.index < lastIndex) {
+      try {
+        await browser.tabs.move(spare.id, { index: -1 });
+      } catch {
+        // egal
+      }
+    }
     await keepAwake(spare);
     return spare;
   }
@@ -343,6 +354,7 @@ browser.tabs.onRemoved.addListener((tabId, removeInfo) => {
 browser.tabs.onCreated.addListener((tab) => schedule(tab.windowId));
 browser.tabs.onActivated.addListener((info) => schedule(info.windowId));
 browser.tabs.onAttached.addListener((tabId, info) => schedule(info.newWindowId));
+browser.tabs.onMoved.addListener((tabId, info) => schedule(info.windowId));
 browser.tabs.onDetached.addListener((tabId, info) => schedule(info.oldWindowId));
 
 browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => schedule(tab.windowId), {

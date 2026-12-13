@@ -20,6 +20,14 @@ Wenn in einem Fenster angepinnte Tabs vorhanden sind und der letzte **normale** 
 - Ganz verhindern lässt sich das kurze Aufblitzen nicht: Firefox wählt den nächsten Tab aus, bevor eine Erweiterung vom Schließen erfährt.
 - Firefox liefert bei `tabs.query` in `tabs.onRemoved` den gerade geschlossenen Tab teilweise noch mit. Die Erweiterung filtert solche IDs deshalb heraus.
 
+## Experiment: versteckter Hilfstab (Branch `experiment/hidden-tab`)
+
+In jedem Fenster mit angepinnten Tabs legt die Erweiterung einen versteckten Hilfstab mit einer leeren Seite an (`helper.html`). Ist nur noch ein normaler Tab übrig, wird der Hilfstab sein Nachfolger. Beim Schließen soll Firefox also kurz die leere Seite zeigen statt einen angepinnten Tab. Danach öffnet die Erweiterung den neuen Tab und versteckt den Hilfstab wieder. Nimmt Firefox den versteckten Tab nicht als Nachfolger, greift der bisherige Fallback: Ein dabei geweckter schlafender angepinnter Tab wird wieder schlafen gelegt.
+
+- Braucht die Berechtigungen `tabs` (Hilfstab an seiner URL erkennen) und `tabHide` (Tab verstecken). Beim ersten Verstecken zeigt Firefox einen Hinweis.
+- Der Hilfstab erscheint im Menü „Alle Tabs auflisten“ und wird mit der Sitzung gespeichert.
+- Deaktivierst oder entfernst du die Erweiterung, blendet Firefox die Hilfstabs wieder ein. Du musst sie dann einmal von Hand schließen.
+
 ## Entwicklung
 
 ```sh

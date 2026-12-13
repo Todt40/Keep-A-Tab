@@ -1,26 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7542e5"/>
-      <stop offset="1" stop-color="#0a84ff"/>
-    </linearGradient>
-    <g id="pin" fill="#fff">
-      <path d="M-3.5 -6h7l-1 4.5 2.5 2.5h-10l2.5-2.5z"/>
-      <rect x="-.75" y="0.5" width="1.5" height="5" rx=".75"/>
-    </g>
-  </defs>
-  <rect width="96" height="96" rx="22" fill="url(#bg)"/>
-  <!-- pinned tabs -->
-  <g fill="#fff" fill-opacity=".45">
-    <rect x="14" y="14" width="20" height="26" rx="6"/>
-    <rect x="38" y="14" width="20" height="26" rx="6"/>
-    <rect x="62" y="14" width="20" height="26" rx="6"/>
-  </g>
-  <use href="#pin" x="24" y="27"/>
-  <use href="#pin" x="48" y="27"/>
-  <use href="#pin" x="72" y="27"/>
-  <!-- the normal tab that is always kept -->
-  <rect x="14" y="48" width="68" height="34" rx="9" fill="#fff"/>
-  <path d="M31 57v16M23 65h16" stroke="#7542e5" stroke-width="5.5" stroke-linecap="round"/>
-  <path d="M48 65h22" stroke="#0a84ff" stroke-opacity=".35" stroke-width="5.5" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><g id="pin"><path d="M-3.5 -6h7l-1 4.5 2.5 2.5h-10l2.5-2.5z"/><rect x="-.75" y="0.5" width="1.5" height="5" rx=".75"/></g>
+<radialGradient id="glow" cx="0" cy="0" r="1.3">
+<stop offset="0" stop-color="#7542e5"/><stop offset=".2" stop-color="#9059ff"/><stop offset=".44" stop-color="#e31587"/><stop offset=".7" stop-color="#ff7139"/><stop offset="1" stop-color="#ffbd4f"/></radialGradient><linearGradient id="acc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7139"/><stop offset="1" stop-color="#e31587"/></linearGradient></defs>
+<rect width="96" height="96" rx="22" fill="url(#glow)"/>
+<g fill="#fff" fill-opacity=".4"><rect x="14" y="14" width="20" height="26" rx="6"/><rect x="38" y="14" width="20" height="26" rx="6"/><rect x="62" y="14" width="20" height="26" rx="6"/></g><g fill="#fff"><use href="#pin" x="24" y="27"/><use href="#pin" x="48" y="27"/><use href="#pin" x="72" y="27"/></g>
+<rect x="14" y="48" width="68" height="34" rx="9" fill="#fff"/>
+<path d="M31 57v16M23 65h16" stroke="#7542e5" stroke-width="5.5" stroke-linecap="round"/>
+<path d="M48 65h22" stroke="#ff7139" stroke-opacity=".4" stroke-width="5.5" stroke-linecap="round"/></svg>

@@ -64,26 +64,33 @@ async function syncWindow(windowId) {
   if (tabs.length === 0) return;
 
   const pinned = tabs.filter((t) => t.pinned);
-  const normal = tabs.filter((t) => !t.pinned);
+  // Nur SICHTBARE normale Tabs zählen. Versteckte Tabs (z. B. Firefox View
+  // "about:firefoxview" oder von anderen Erweiterungen ausgeblendete Tabs)
+  // stehen nicht in der Tableiste und zählen nicht als normaler Tab.
+  const allNormal = tabs.filter((t) => !t.pinned);
+  const normal = allNormal.filter((t) => !t.hidden);
   if (pinned.length === 0) return; // Standardverhalten von Firefox.
 
   if (normal.length === 0) {
-    await replaceLastNormalTab(windowId, tabs);
+    await replaceLastNormalTab(windowId, tabs, pinned);
   } else if (normal.length === 1) {
     await setSuccessor(normal[0], pinned);
+    await clearSuccessors(allNormal.filter((t) => t !== normal[0]), pinned);
   } else {
-    await clearSuccessors(normal, pinned);
+    await clearSuccessors(allNormal, pinned);
   }
 }
 
 /** Nur noch angepinnte Tabs: neuen normalen Tab öffnen. */
-async function replaceLastNormalTab(windowId, tabs) {
-  const wokenTab = tabs.find((t) => t.active);
+async function replaceLastNormalTab(windowId, tabs, pinned) {
+  const wokenTab = tabs.find((t) => t.active && t.pinned);
+  // Ist gerade ein versteckter Tab wie Firefox View aktiv, nicht wegspringen.
+  const viewingHidden = tabs.some((t) => t.active && t.hidden);
 
   await browser.tabs.create({
     windowId,
-    active: true,
-    index: tabs.length, // hinter den angepinnten Tabs
+    active: !viewingHidden,
+    index: pinned.length, // direkt hinter den angepinnten Tabs
   });
 
   // Hat Firefox einen schlafenden Tab aktiviert, wieder schlafen legen.
@@ -153,7 +160,7 @@ browser.tabs.onAttached.addListener((tabId, info) => schedule(info.newWindowId))
 browser.tabs.onDetached.addListener((tabId, info) => schedule(info.oldWindowId));
 
 browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => schedule(tab.windowId), {
-  properties: ["pinned", "discarded"],
+  properties: ["pinned", "discarded", "hidden"],
 });
 
 browser.windows.onRemoved.addListener((windowId) => {

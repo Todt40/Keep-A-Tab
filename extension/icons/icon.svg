@@ -4,19 +4,21 @@
       <stop offset="0" stop-color="#7542e5"/>
       <stop offset="1" stop-color="#0a84ff"/>
     </linearGradient>
+    <g id="pin" fill="#fff">
+      <path d="M-3.5 -6h7l-1 4.5 2.5 2.5h-10l2.5-2.5z"/>
+      <rect x="-.75" y="0.5" width="1.5" height="5" rx=".75"/>
+    </g>
   </defs>
   <rect width="96" height="96" rx="22" fill="url(#bg)"/>
   <!-- pinned tabs -->
   <g fill="#fff" fill-opacity=".45">
-    <rect x="14" y="14" width="31" height="26" rx="7"/>
-    <rect x="51" y="14" width="31" height="26" rx="7"/>
+    <rect x="14" y="14" width="20" height="26" rx="6"/>
+    <rect x="38" y="14" width="20" height="26" rx="6"/>
+    <rect x="62" y="14" width="20" height="26" rx="6"/>
   </g>
-  <g fill="#fff">
-    <path d="M26 22h7l-1 5 3 3H24l3-3z"/>
-    <path d="M63 22h7l-1 5 3 3H61l3-3z"/>
-    <rect x="28.8" y="29" width="1.6" height="5" rx=".8"/>
-    <rect x="65.8" y="29" width="1.6" height="5" rx=".8"/>
-  </g>
+  <use href="#pin" x="24" y="27"/>
+  <use href="#pin" x="48" y="27"/>
+  <use href="#pin" x="72" y="27"/>
   <!-- the normal tab that is always kept -->
   <rect x="14" y="48" width="68" height="34" rx="9" fill="#fff"/>
   <path d="M31 57v16M23 65h16" stroke="#7542e5" stroke-width="5.5" stroke-linecap="round"/>

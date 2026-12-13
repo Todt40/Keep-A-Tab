@@ -20,7 +20,7 @@
   "incognito": "spanning",
   "browser_specific_settings": {
     "gecko": {
-      "id": "keep-normal-tab@timo.local",
+      "id": "keep-a-tab@todt40",
       "strict_min_version": "142.0",
       "data_collection_permissions": {
         "required": [

@@ -2,7 +2,9 @@
 
 const DEFAULT_SETTINGS = { keepNormalTab: true, closeDuplicateNewTabs: false };
 
-if (new URLSearchParams(location.search).has("welcome")) {
+if (browser.extension.getViews({ type: "popup" }).includes(window)) {
+  document.body.classList.add("popup");
+} else if (new URLSearchParams(location.search).has("welcome")) {
   document.body.classList.add("welcome");
   document.getElementById("done").addEventListener("click", async () => {
     const tab = await browser.tabs.getCurrent();

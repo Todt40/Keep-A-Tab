@@ -8,7 +8,7 @@ When a window has pinned tabs and you close the last **normal** tab, Firefox swi
 
 ## Features
 
-Both features can be turned on or off in the add-on's settings (`about:addons` → Keep A Tab → Options). After installing, a welcome page asks which ones you want.
+Both features can be turned on or off by clicking Keep A Tab in the extensions menu (puzzle icon) or in the add-on's settings (`about:addons`). After installing, a welcome page asks which ones you want.
 
 - **Keep a normal tab open** (on by default): the behavior described above.
 - **Close duplicate empty new tabs** (off by default): keeps only one empty new tab per window. The active tab is never closed.

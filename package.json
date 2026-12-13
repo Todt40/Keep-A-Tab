@@ -1,6 +1,6 @@
 {
   "name": "keep-a-tab",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Firefox extension that always keeps a normal (unpinned) tab open.",
   "scripts": {

@@ -10,6 +10,10 @@
     .welcome-only { display: none; }
     body.welcome .welcome-only { display: block; }
     body.welcome header.welcome-only { display: flex; }
+    body.popup { width: 320px; margin: 12px; }
+    .popup-only { display: none; }
+    body.popup .popup-only { display: flex; gap: 8px; align-items: center; font-weight: 600; margin-bottom: 12px; }
+    body.popup label:last-of-type { margin-bottom: 0; }
     header { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
     h1 { font-size: 22px; font-weight: 600; margin: 0; }
     label { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; cursor: pointer; }
@@ -24,6 +28,9 @@
   <header class="welcome-only">
     <img src="icons/icon.svg" width="48" height="48" alt="">
     <h1>Welcome to Keep A Tab</h1>
+  </header>
+  <header class="popup-only">
+    <img src="icons/icon.svg" width="20" height="20" alt="">Keep A Tab
   </header>
   <p class="welcome-only">Choose which features Keep A Tab should use. You can change this at any time in the add-on's settings.</p>
 

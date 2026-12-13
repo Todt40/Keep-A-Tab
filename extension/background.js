@@ -123,6 +123,12 @@ async function syncWindow(windowId) {
   } catch {
     return; // Fenster existiert nicht mehr.
   }
+  // Letzte Position in der Tableiste, INKLUSIVE gerade geschlossener Tabs:
+  // Firefox hält einen geschlossenen Tab während der Schließ-Animation noch
+  // kurz in der Leiste. Würde der neue Reserve-Tab ohne ihn berechnet, landete
+  // er eine Position zu weit oben – über dem gerade eingeblendeten Tab.
+  const lastIndex = Math.max(...tabs.map((t) => t.index));
+
   tabs = tabs.filter((t) => !removedTabIds.has(t.id));
   if (tabs.length === 0) return;
 
@@ -172,8 +178,7 @@ async function syncWindow(windowId) {
     return; // Die dadurch ausgelösten Events stoßen den nächsten Abgleich an.
   }
 
-  const lastIndex = Math.max(...tabs.map((t) => t.index));
-  const spare = await ensureSpare(windowId, spares, tabs.length, lastIndex);
+  const spare = await ensureSpare(windowId, spares, lastIndex + 1, lastIndex);
 
   if (normal.length === 1) {
     if (spare) await setSuccessor(normal[0], spare.id);

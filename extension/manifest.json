@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Keep A Tab",
-  "version": "1.3.1",
-  "description": "Always keeps a normal (unpinned) tab open: closing the last one opens a new tab instead of switching to a pinned tab.",
+  "version": "1.4.0",
+  "description": "Keeps a normal tab open: closing the last unpinned tab opens a new one instead of jumping to a pinned tab. Uses a hidden spare tab.",
   "permissions": [
     "tabs",
     "tabHide",
-    "sessions"
+    "sessions",
+    "storage"
   ],
   "icons": {
     "48": "icons/icon.svg",
@@ -16,6 +17,9 @@
     "scripts": [
       "background.js"
     ]
+  },
+  "options_ui": {
+    "page": "options.html"
   },
   "incognito": "spanning",
   "browser_specific_settings": {

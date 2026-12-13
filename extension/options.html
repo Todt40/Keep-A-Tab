@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Keep A Tab</title>
+  <style>
+    body { font: message-box; font-size: 14px; margin: 16px; max-width: 560px; }
+    body.welcome { margin: 48px auto; padding: 0 24px; font-size: 15px; }
+    .welcome-only { display: none; }
+    body.welcome .welcome-only { display: block; }
+    body.welcome header.welcome-only { display: flex; }
+    header { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 22px; font-weight: 600; margin: 0; }
+    label { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; cursor: pointer; }
+    input { margin-top: 3px; flex: none; }
+    .hint { display: block; opacity: .7; font-size: 12px; margin-top: 2px; }
+    button { font: inherit; padding: 6px 20px; border-radius: 4px; border: 0; cursor: pointer;
+             background: #0061e0; color: #fff; }
+    button:hover { background: #0250bb; }
+  </style>
+</head>
+<body>
+  <header class="welcome-only">
+    <img src="icons/icon.svg" width="48" height="48" alt="">
+    <h1>Welcome to Keep A Tab</h1>
+  </header>
+  <p class="welcome-only">Choose which features Keep A Tab should use. You can change this at any time in the add-on's settings.</p>
+
+  <label>
+    <input type="checkbox" id="keepNormalTab">
+    <span>Keep a normal tab open
+      <span class="hint">In windows with pinned tabs, closing the last normal tab opens a new tab instead of switching to a pinned tab. Uses one hidden, preloaded new tab per window.</span>
+    </span>
+  </label>
+  <label>
+    <input type="checkbox" id="closeDuplicateNewTabs">
+    <span>Close duplicate empty new tabs
+      <span class="hint">Keeps only one empty new tab per window. The active tab is never closed.</span>
+    </span>
+  </label>
+
+  <p class="welcome-only"><button id="done">Done</button></p>
+  <script src="options.js"></script>
+</body>
+</html>

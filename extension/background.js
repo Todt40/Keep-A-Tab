@@ -19,6 +19,16 @@ const spareCache = new Map(); // tabId -> boolean
 // tabs.query inside tabs.onRemoved may still return the closed tab.
 const removedTabIds = new Set();
 
+const DEFAULT_SETTINGS = { keepNormalTab: true, closeDuplicateNewTabs: false };
+let settings = { ...DEFAULT_SETTINGS };
+const settingsLoaded = browser.storage.local
+  .get(DEFAULT_SETTINGS)
+  .then((stored) => (settings = stored))
+  .catch(ignore);
+
+const NEW_TAB_URLS = new Set(["about:newtab", "about:home", "about:privatebrowsing"]);
+let customNewTabUrl = null; // a new tab page provided by another extension
+
 async function isSpare(tab) {
   if (tab.pinned) return false;
   if (!spareCache.has(tab.id)) {
@@ -40,7 +50,7 @@ function unmarkSpare(tabId) {
 
 function schedule(windowId) {
   if (windowId == null || windowId === browser.windows.WINDOW_ID_NONE) return;
-  const next = (queues.get(windowId) || Promise.resolve())
+  const next = (queues.get(windowId) || settingsLoaded)
     .then(() => syncWindow(windowId))
     .catch((err) => console.error("Keep A Tab:", err));
   queues.set(windowId, next);
@@ -75,14 +85,23 @@ async function syncWindow(windowId) {
     }
   }
 
-  const others = tabs.filter((t) => !spares.some((s) => s.id === t.id));
+  const spareUrl = spares.find((s) => s.url?.startsWith("moz-extension:"))?.url;
+  if (spareUrl) customNewTabUrl = spareUrl;
+
+  let others = tabs.filter((t) => !spares.some((s) => s.id === t.id));
+  if (settings.closeDuplicateNewTabs) {
+    const closed = await closeDuplicateNewTabs(others);
+    others = others.filter((t) => !closed.includes(t));
+  }
   const pinned = others.filter((t) => t.pinned);
   const allNormal = others.filter((t) => !t.pinned);
   // Hidden tabs (Firefox View, other extensions) are not in the tab strip.
   const normal = allNormal.filter((t) => !t.hidden);
 
-  if (pinned.length === 0) {
-    if (normal.length > 0) await removeTabs(spares);
+  if (!settings.keepNormalTab || pinned.length === 0) {
+    // Only remove spares if that doesn't empty (and thereby close) the window.
+    if (pinned.length + normal.length > 0) await removeTabs(spares);
+    await clearSuccessors(allNormal, spares, pinned);
     return;
   }
 
@@ -97,10 +116,27 @@ async function syncWindow(windowId) {
     if (spare && normal[0].successorTabId !== spare.id) {
       await setSuccessor(normal[0].id, spare.id);
     }
-    await clearSuccessors(allNormal.filter((t) => t !== normal[0]), spare, pinned);
+    await clearSuccessors(allNormal.filter((t) => t !== normal[0]), [spare], pinned);
   } else {
-    await clearSuccessors(allNormal, spare, pinned);
+    await clearSuccessors(allNormal, [spare], pinned);
   }
+}
+
+// Keeps one empty new tab per window: the active one, otherwise the most
+// recently used. The active tab is never closed, since its address bar may
+// hold text the user is typing.
+async function closeDuplicateNewTabs(tabs) {
+  const empty = tabs.filter(
+    (t) =>
+      !t.pinned &&
+      !t.hidden &&
+      (NEW_TAB_URLS.has(t.url) || (customNewTabUrl && t.url === customNewTabUrl)),
+  );
+  if (empty.length < 2) return [];
+  const keep = empty.find((t) => t.active) ?? empty.reduce((a, b) => (b.lastAccessed > a.lastAccessed ? b : a));
+  const close = empty.filter((t) => t !== keep && !t.active);
+  await removeTabs(close);
+  return close;
 }
 
 // Fallback when only pinned tabs are visible: reveal the spare or open a tab.
@@ -193,10 +229,9 @@ function setSuccessor(tabId, successorTabId) {
   return browser.tabs.update(tabId, { successorTabId }).catch(ignore);
 }
 
-// Remove successors that point at our spare or at pinned tabs.
-async function clearSuccessors(tabs, spare, pinned) {
-  const ours = new Set(pinned.map((t) => t.id));
-  if (spare) ours.add(spare.id);
+// Remove successors that point at our spares or at pinned tabs.
+async function clearSuccessors(tabs, spares, pinned) {
+  const ours = new Set([...pinned, ...spares].filter(Boolean).map((t) => t.id));
   for (const t of tabs) {
     if (ours.has(t.successorTabId)) await setSuccessor(t.id, TAB_ID_NONE);
   }
@@ -220,13 +255,34 @@ browser.tabs.onActivated.addListener((info) => schedule(info.windowId));
 browser.tabs.onMoved.addListener((tabId, info) => schedule(info.windowId));
 browser.tabs.onAttached.addListener((tabId, info) => schedule(info.newWindowId));
 browser.tabs.onDetached.addListener((tabId, info) => schedule(info.oldWindowId));
-browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => schedule(tab.windowId), {
-  properties: ["pinned", "hidden", "discarded"],
-});
+browser.tabs.onUpdated.addListener(
+  (tabId, changeInfo, tab) => {
+    if (changeInfo.url && !settings.closeDuplicateNewTabs) return;
+    schedule(tab.windowId);
+  },
+  { properties: ["pinned", "hidden", "discarded", "url"] },
+);
 browser.windows.onRemoved.addListener((windowId) => {
   queues.delete(windowId);
   lastSpareCreate.delete(windowId);
 });
 
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  for (const [key, { newValue }] of Object.entries(changes)) {
+    settings[key] = newValue ?? DEFAULT_SETTINGS[key];
+  }
+  scheduleAll();
+});
+
+// Let the user choose the features right after installing.
+browser.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install") browser.tabs.create({ url: "options.html?welcome" });
+});
+
+function scheduleAll() {
+  browser.windows.getAll().then((windows) => windows.forEach((w) => schedule(w.id)));
+}
+
 // Runs on startup and whenever the event page wakes up.
-browser.windows.getAll().then((windows) => windows.forEach((w) => schedule(w.id)));
+scheduleAll();

@@ -8,6 +8,13 @@ When a window has pinned tabs and you close the last **normal** tab, Firefox swi
 
 ## Features
 
+Both features can be turned on or off in the add-on's settings (`about:addons` → Keep A Tab → Options). After installing, a welcome page asks which ones you want.
+
+- **Keep a normal tab open** (on by default): the behavior described above.
+- **Close duplicate empty new tabs** (off by default): keeps only one empty new tab per window. The active tab is never closed.
+
+Details:
+
 - Works per window, including multiple windows and private windows (if allowed in `about:addons`).
 - Closing several tabs at once still results in exactly one new tab.
 - Closing a whole window works as usual.
@@ -34,6 +41,7 @@ The spare is marked with `sessions.setTabValue`, so it is recognized after a bro
 | `tabs` | Read the tabs of a window. |
 | `tabHide` | Hide the spare tab. Firefox shows a notice the first time. |
 | `sessions` | Mark the spare tab so it's recognized after a restart. |
+| `storage` | Save the settings. |
 
 The extension doesn't collect or send any data.
 
@@ -50,7 +58,7 @@ npm run build   # creates dist/keep_a_tab-<version>.zip
 
 Without `web-ext`: open `about:debugging` → "This Firefox" → "Load Temporary Add-on…" and pick `extension/manifest.json`. It stays loaded until Firefox restarts.
 
-The extension uses Manifest V3 with an event page (`background.scripts`). All logic is in [`extension/background.js`](extension/background.js).
+The extension uses Manifest V3 with an event page (`background.scripts`). The logic is in [`extension/background.js`](extension/background.js), the settings and welcome page in [`extension/options.html`](extension/options.html).
 
 ### Manual test cases
 
@@ -62,3 +70,6 @@ The extension uses Manifest V3 with an event page (`background.scripts`). All lo
 | any | close the whole window | no error, no new window |
 | pinned tabs + Firefox View open | close the last normal tab | a new tab anyway |
 | pinned + 1 normal tab | open "List all tabs" | exactly one hidden "New Tab" per window |
+| "Close duplicate empty new tabs" on | open several new tabs, switch to another tab | only one empty new tab remains |
+| "Keep a normal tab open" off | close the last normal tab | default Firefox behavior, the hidden tab is gone |
+| fresh install | install the add-on | welcome page with both options opens |

@@ -42,7 +42,7 @@ function schedule(windowId) {
   if (windowId == null || windowId === browser.windows.WINDOW_ID_NONE) return;
   const next = (queues.get(windowId) || Promise.resolve())
     .then(() => syncWindow(windowId))
-    .catch((err) => console.error("Keep Normal Tab:", err));
+    .catch((err) => console.error("Keep A Tab:", err));
   queues.set(windowId, next);
   next.then(() => {
     if (queues.get(windowId) === next) queues.delete(windowId);
@@ -157,7 +157,7 @@ async function ensureSpare(windowId, spares, endIndex, homeIndex) {
   // Without a URL Firefox opens its regular new tab page.
   const tab = await browser.tabs
     .create({ windowId, active: false, index: endIndex })
-    .catch((err) => console.error("Keep Normal Tab: could not create spare:", err));
+    .catch((err) => console.error("Keep A Tab: could not create spare:", err));
   if (!tab) return null;
 
   await markSpare(tab.id);

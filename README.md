@@ -1,6 +1,6 @@
-# Keep Normal Tab
+# Keep A Tab
 
-<img src="extension/icons/icon.svg" width="72" align="right" alt="Keep Normal Tab icon">
+<img src="extension/icons/icon.svg" width="72" align="right" alt="Keep A Tab icon">
 
 A Firefox extension that always keeps a normal (unpinned) tab open, similar to the old "Don't Close Last Tab" extension.
 
@@ -45,7 +45,7 @@ Requires Node.js and Firefox 142 or later.
 npm install
 npm start       # starts Firefox with the extension loaded temporarily
 npm run lint    # web-ext lint
-npm run build   # creates dist/keep_normal_tab-<version>.zip
+npm run build   # creates dist/keep_a_tab-<version>.zip
 ```
 
 Without `web-ext`: open `about:debugging` → "This Firefox" → "Load Temporary Add-on…" and pick `extension/manifest.json`. It stays loaded until Firefox restarts.

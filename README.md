@@ -22,11 +22,13 @@ Wenn in einem Fenster angepinnte Tabs vorhanden sind und der letzte **normale** 
 
 ## Experiment: versteckter Reservetab (Branch `experiment/hidden-tab`)
 
-In jedem Fenster mit angepinnten Tabs hält die Erweiterung einen versteckten **Reservetab** bereit. Das ist ein ganz normaler neuer Tab mit fertig geladener Startseite, der per `tabs.hide` ausgeblendet ist. Ist nur noch ein normaler Tab sichtbar, wird der Reservetab per `successorTabId` sein Nachfolger. Beim Schließen blendet Firefox den Reservetab ein, und er *ist* dann der neue Tab. Es gibt also nur einen Wechsel, wie beim normalen Schließen eines Tabs, und kein angepinnter Tab blitzt auf. Danach legt die Erweiterung im Hintergrund einen neuen Reservetab an.
+In jedem Fenster mit angepinnten Tabs hält die Erweiterung einen versteckten **Reservetab** bereit. Das ist ein ganz normaler neuer Tab, so wie ihn Strg+T öffnet. Er zeigt also auch eine geänderte Startseite und ist per `tabs.hide` ausgeblendet und fertig geladen. Ist nur noch ein normaler Tab sichtbar, wird der Reservetab per `successorTabId` sein Nachfolger. Beim Schließen blendet Firefox den Reservetab ein, und er *ist* dann der neue Tab. Es gibt also nur einen Wechsel, wie beim normalen Schließen eines Tabs, und kein angepinnter Tab blitzt auf. Danach legt die Erweiterung im Hintergrund einen neuen Reservetab an.
 
-- Braucht die Berechtigungen `tabs` (Tabs erkennen), `tabHide` (Tabs verstecken; beim ersten Mal zeigt Firefox einen Hinweis) und `storage` (merkt sich die Reservetabs; dafür zeigt Firefox keinen Hinweis).
+- **Erkennung:** Der Reservetab trägt eine unsichtbare Markierung (`sessions.setTabValue`). Sie hängt am Tab, nicht an seiner URL, und übersteht auch einen Browser-Neustart. Deshalb funktioniert das mit jeder Startseite. Versteckte Tabs anderer Erweiterungen fasst die Erweiterung nicht an.
+- **Schläft nie:** Der Reservetab ist mit `autoDiscardable: false` vom automatischen Entladen ausgenommen. Wird er trotzdem entladen, etwa nach einem Neustart oder durch eine andere Erweiterung, lädt die Erweiterung ihn sofort neu.
+- **Schließen ist harmlos:** Schließt jemand den Reservetab, legt die Erweiterung nach spätestens etwa 3 Sekunden einen neuen an.
+- **Berechtigungen:** `tabs` (Tabs abfragen), `tabHide` (Tabs verstecken; beim ersten Mal zeigt Firefox einen Hinweis) und `sessions` (Markierung des Reservetabs).
 - Der Reservetab ist eine geladene Startseite und belegt etwas Speicher, einmal pro Fenster mit angepinnten Tabs.
-- Beim Anlegen eines neuen Reservetabs kann er für einen Moment am Ende der Tableiste aufblitzen, bevor er versteckt wird. Einen Tab direkt versteckt zu erstellen, erlaubt die API nicht.
 - Deaktivierst oder entfernst du die Erweiterung, blendet Firefox die Reservetabs wieder ein. Du musst sie dann einmal von Hand schließen.
 
 ## Entwicklung

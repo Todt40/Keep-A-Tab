@@ -15,7 +15,10 @@ Wenn in einem Fenster angepinnte Tabs vorhanden sind und der letzte **normale** 
 
 - Manifest V3 mit `background.scripts`. Firefox führt das als Event-Page aus, die bei Bedarf gestartet wird. Die Listener werden auf oberster Ebene registriert, deshalb weckt jedes Tab-Ereignis die Seite zuverlässig auf.
 - Mindestversion Firefox 142, wegen `data_collection_permissions`. Das Feld ist für neue Einreichungen bei AMO nötig.
-- Den angepinnten Tab kann man nicht ganz am Aufblitzen hindern: `tabs.onRemoved` feuert erst, nachdem Firefox schon einen anderen Tab ausgewählt hat. Die Erweiterung reagiert direkt in diesem Event, deshalb ist das Aufblitzen nur kurz.
+- **Aufblitzen minimieren:** Ist nur noch ein normaler Tab übrig, setzt die Erweiterung ihm per `successorTabId` einen *schlafenden* angepinnten Tab als Nachfolger. Beim Schließen springt Firefox kurz auf diesen Tab, die Erweiterung öffnet den neuen Tab und legt den schlafenden sofort wieder schlafen (`tabs.discard`). Ein schlafender Tab zeigt dabei keinen Inhalt, deshalb sieht man kaum etwas. Sind alle angepinnten Tabs wach, bleibt Firefox beim Standard und zeigt kurz einen davon.
+- **Tipp:** Lass einen angepinnten Tab schlafen (Rechtsklick → „Tab entladen“), dann fällt das Aufblitzen praktisch weg.
+- Ganz verhindern lässt sich das kurze Aufblitzen nicht: Firefox wählt den nächsten Tab aus, bevor eine Erweiterung vom Schließen erfährt.
+- Firefox liefert bei `tabs.query` in `tabs.onRemoved` den gerade geschlossenen Tab teilweise noch mit. Die Erweiterung filtert solche IDs deshalb heraus.
 
 ## Entwicklung
 

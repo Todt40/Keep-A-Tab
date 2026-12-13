@@ -3,3 +3,5 @@ dist/
 .env
 *.local.md
 .amo-upload-uuid
+TODO.md
+store/

@@ -84,7 +84,11 @@ async function syncWindow(windowId) {
   const helpers = tabs.filter(isHelper);
   const real = tabs.filter((t) => !isHelper(t));
   const pinned = real.filter((t) => t.pinned);
-  const normal = real.filter((t) => !t.pinned);
+  // Nur SICHTBARE normale Tabs zählen. Versteckte Tabs (z. B. Firefox View
+  // "about:firefoxview" oder von anderen Erweiterungen ausgeblendete Tabs)
+  // stehen nicht in der Tableiste und zählen nicht als normaler Tab.
+  const allNormal = real.filter((t) => !t.pinned);
+  const normal = allNormal.filter((t) => !t.hidden);
 
   if (pinned.length === 0) {
     // Standardverhalten von Firefox; Hilfstabs werden hier nicht gebraucht.
@@ -99,30 +103,35 @@ async function syncWindow(windowId) {
     return;
   }
 
-  const helper = await ensureHelper(windowId, helpers);
+  const helper = await ensureHelper(windowId, helpers, pinned.length);
 
   if (normal.length === 1) {
     if (helper) await setSuccessor(normal[0], helper.id);
+    await clearSuccessors(allNormal.filter((t) => t !== normal[0]), helper, pinned);
   } else {
-    await clearSuccessors(normal, helper, pinned);
+    await clearSuccessors(allNormal, helper, pinned);
   }
 }
 
 /** Nur noch angepinnte Tabs (+ Hilfstab): neuen normalen Tab öffnen. */
 async function replaceLastNormalTab(windowId, tabs, pinned, helpers) {
   const wokenTab = tabs.find((t) => t.active && t.pinned);
+  // Ist gerade ein versteckter Tab wie Firefox View aktiv, nicht wegspringen.
+  const viewingHidden = tabs.some((t) => t.active && t.hidden && !isHelper(t));
 
+  // Der neue Tab nimmt den Platz des Hilfstabs direkt hinter den
+  // angepinnten Tabs ein; der Hilfstab rückt eins nach rechts und
+  // verschwindet sofort wieder. So springt in der Tableiste möglichst wenig.
   await browser.tabs.create({
     windowId,
-    active: true,
-    index: pinned.length, // direkt hinter den angepinnten Tabs
+    active: !viewingHidden,
+    index: pinned.length,
   });
 
-  // Hilfstab(s) wieder verstecken, falls Firefox sie beim Aktivieren
-  // eingeblendet hat; Duplikate entfernen.
+  // Hilfstab wieder verstecken und schlafen legen; Duplikate entfernen.
   const [keep, ...extra] = helpers;
   await removeTabs(extra);
-  if (keep) await hide(keep.id);
+  if (keep) await hideAndSleep(keep.id);
 
   // Hat Firefox einen schlafenden angepinnten Tab aktiviert: wieder
   // schlafen legen.
@@ -135,8 +144,11 @@ async function replaceLastNormalTab(windowId, tabs, pinned, helpers) {
   }
 }
 
-/** Genau einen versteckten Hilfstab pro Fenster sicherstellen. */
-async function ensureHelper(windowId, helpers) {
+/**
+ * Genau einen versteckten, schlafenden Hilfstab pro Fenster sicherstellen,
+ * direkt hinter den angepinnten Tabs.
+ */
+async function ensureHelper(windowId, helpers, index) {
   let [helper, ...extra] = helpers;
   await removeTabs(extra);
 
@@ -144,20 +156,34 @@ async function ensureHelper(windowId, helpers) {
     const last = lastHelperCreate.get(windowId) ?? 0;
     if (Date.now() - last < HELPER_COOLDOWN_MS) return null;
     lastHelperCreate.set(windowId, Date.now());
+    helper = await createHelper(windowId, index);
+    if (!helper) return null;
+    helperIds.add(helper.id);
+  }
+
+  if (!helper.active && (!helper.hidden || !helper.discarded)) {
+    await hideAndSleep(helper.id);
+  }
+  return helper;
+}
+
+async function createHelper(windowId, index) {
+  const base = { windowId, index, url: HELPER_URL, active: false };
+  try {
+    // Gleich schlafend erstellen: belegt keinen Speicher.
+    return await browser.tabs.create({
+      ...base,
+      discarded: true,
+      title: "Keep Normal Tab (Hilfstab)",
+    });
+  } catch {
     try {
-      helper = await browser.tabs.create({
-        windowId,
-        url: HELPER_URL,
-        active: false,
-      });
-      helperIds.add(helper.id);
+      return await browser.tabs.create(base);
     } catch (err) {
       console.error("Keep Normal Tab: Hilfstab nicht erstellt:", err);
       return null;
     }
   }
-  if (!helper.hidden && !helper.active) await hide(helper.id);
-  return helper;
 }
 
 async function setSuccessor(lastNormal, successorId) {
@@ -183,9 +209,14 @@ async function updateSuccessor(tabId, successorTabId) {
   }
 }
 
-async function hide(tabId) {
+async function hideAndSleep(tabId) {
   try {
     await browser.tabs.hide(tabId);
+  } catch {
+    // egal
+  }
+  try {
+    await browser.tabs.discard(tabId);
   } catch {
     // egal
   }

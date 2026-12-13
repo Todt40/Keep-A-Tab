@@ -178,7 +178,7 @@ async function syncWindow(windowId) {
     return; // Die dadurch ausgelösten Events stoßen den nächsten Abgleich an.
   }
 
-  const spare = await ensureSpare(windowId, spares, lastIndex + 1, lastIndex);
+  const spare = await ensureSpare(windowId, spares, lastIndex + 1, pinned.length);
 
   if (normal.length === 1) {
     if (spare) await setSuccessor(normal[0], spare.id);
@@ -235,20 +235,11 @@ async function recoverLastNormalTab(windowId, tabs, pinned, spares) {
 }
 
 /** Genau einen versteckten, wachen Reserve-Tab pro Fenster sicherstellen. */
-async function ensureSpare(windowId, spares, endIndex, lastIndex) {
+async function ensureSpare(windowId, spares, endIndex, homeIndex) {
   const [spare, ...extra] = spares;
   await removeTabs(extra);
   if (spare) {
-    // Immer ganz am Ende halten: Dann taucht der neue Tab beim Schließen
-    // stets unterhalb des geschlossenen Tabs auf, nie mal oben, mal unten.
-    // (Versteckte Tabs zu verschieben ist unsichtbar.)
-    if (spare.index < lastIndex) {
-      try {
-        await browser.tabs.move(spare.id, { index: -1 });
-      } catch {
-        // egal
-      }
-    }
+    await moveSpareHome(spare, homeIndex);
     await keepAwake(spare);
     return spare;
   }
@@ -280,8 +271,28 @@ async function ensureSpare(windowId, spares, endIndex, lastIndex) {
     console.error("Keep Normal Tab: Reserve-Tab nicht versteckt.");
     return null;
   }
+  // Erst jetzt, versteckt und damit unsichtbar, an seinen Platz schieben.
+  await moveSpareHome(tab, homeIndex);
   await keepAwake(tab);
   return { ...tab, hidden: true };
+}
+
+/**
+ * Der Reserve-Tab wohnt direkt hinter den angepinnten Tabs, also ÜBER allen
+ * normalen Tabs. Wird der letzte normale Tab geschlossen, erscheint der
+ * Reserve-Tab dadurch oberhalb des wegklappenden Tabs und bleibt still
+ * stehen – genau wie beim Firefox-Standard, der auf den oberen Nachbarn
+ * wechselt. Lag er darunter, rutschte er sichtbar nach oben, sobald der
+ * geschlossene Tab weggeklappt war. Versteckte Tabs zu verschieben ist
+ * unsichtbar.
+ */
+async function moveSpareHome(spare, homeIndex) {
+  if (spare.index === homeIndex) return;
+  try {
+    await browser.tabs.move(spare.id, { index: homeIndex });
+  } catch {
+    // egal
+  }
 }
 
 /** Reserve-Tab darf nie schlafen. */

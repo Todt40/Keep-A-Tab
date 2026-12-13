@@ -75,3 +75,7 @@ The extension uses Manifest V3 with an event page (`background.scripts`). The lo
 | "Keep a normal tab open" off | close the last normal tab | default Firefox behavior, the hidden tab is gone |
 | fresh install | install the add-on | welcome page with both options opens |
 | any | click Keep A Tab in the extensions menu | compact popup with both options |
+
+## License
+
+[MIT](LICENSE) © Timo Schymczyk

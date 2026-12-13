@@ -3,6 +3,8 @@
   "version": "1.5.0",
   "private": true,
   "description": "Firefox extension that always keeps a normal (unpinned) tab open.",
+  "author": "Timo Schymczyk",
+  "license": "MIT",
   "scripts": {
     "lint": "web-ext lint --source-dir extension",
     "build": "web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest",

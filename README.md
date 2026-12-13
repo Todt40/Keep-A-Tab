@@ -1,77 +1,76 @@
 # Keep Normal Tab
 
-Firefox-Erweiterung, die das Verhalten von „Don't Close Last Tab“ nachbildet:
+<img src="extension/icons/icon.svg" width="64" align="right" alt="">
 
-Wenn in einem Fenster angepinnte Tabs vorhanden sind und der letzte **normale** Tab geschlossen wird, springt Firefox nicht auf einen angepinnten Tab. Stattdessen ist sofort ein neuer, leerer normaler Tab aktiv. Es bleibt also immer mindestens ein normaler Tab offen.
+A Firefox extension that recreates the behavior of "Don't Close Last Tab":
 
-- Funktioniert pro Fenster, auch mit mehreren Fenstern.
-- Tut nichts, wenn das ganze Fenster geschlossen wird.
-- Werden mehrere Tabs gleichzeitig geschlossen, entsteht trotzdem nur **ein** neuer Tab. Die Prüfungen laufen pro Fenster nacheinander.
-- Ohne angepinnte Tabs bleibt das Standardverhalten von Firefox unverändert.
-- Versteckte Tabs wie Firefox View (`about:firefoxview`) zählen nicht als normale Tabs.
-- Läuft auch in privaten Fenstern, wenn du die Erweiterung dort erlaubst (`about:addons` → Keep Normal Tab → „In privaten Fenstern ausführen“).
+When a window has pinned tabs and you close the last **normal** tab, Firefox doesn't switch to a pinned tab. A new, empty normal tab becomes active instead, so there is always at least one normal tab open.
 
-## So funktioniert es: versteckter Reservetab
+- Works per window, including multiple windows.
+- Does nothing when the whole window is closed.
+- Closing several tabs at once still results in exactly **one** new tab.
+- Without pinned tabs, Firefox behaves as usual.
+- Hidden tabs such as Firefox View (`about:firefoxview`) don't count as normal tabs.
+- Works in private windows if you allow the extension there (`about:addons` → Keep Normal Tab → "Run in Private Windows").
 
-In jedem Fenster mit angepinnten Tabs hält die Erweiterung einen versteckten **Reservetab** bereit. Das ist ein ganz normaler neuer Tab, so wie ihn Strg+T öffnet, also auch mit einer geänderten Startseite. Er ist per `tabs.hide` ausgeblendet und fertig geladen. Ist nur noch ein normaler Tab sichtbar, wird der Reservetab per `successorTabId` sein Nachfolger. Beim Schließen blendet Firefox den Reservetab ein, und er *ist* dann der neue Tab. Es gibt also nur einen Wechsel, wie beim normalen Schließen eines Tabs, und kein angepinnter Tab blitzt auf. Danach legt die Erweiterung im Hintergrund einen neuen Reservetab an.
+## How it works
 
-- **Position:** Der Reservetab liegt direkt hinter den angepinnten Tabs. Beim Schließen erscheint der neue Tab dadurch oberhalb des wegklappenden Tabs und bleibt still stehen. Neue Reservetabs werden ganz unten angelegt und erst nach oben verschoben, wenn sie versteckt sind.
-- **Erkennung:** Der Reservetab trägt eine unsichtbare Markierung (`sessions.setTabValue`). Sie hängt am Tab, nicht an seiner URL, und übersteht auch einen Browser-Neustart. Deshalb funktioniert das mit jeder Startseite. Versteckte Tabs anderer Erweiterungen fasst die Erweiterung nicht an.
-- **Schläft nie:** Der Reservetab ist mit `autoDiscardable: false` vom automatischen Entladen ausgenommen. Wird er trotzdem entladen, etwa nach einem Neustart oder durch eine andere Erweiterung, lädt die Erweiterung ihn sofort neu. Kommt er nach einem Neustart sichtbar zurück, wird er wieder versteckt.
-- **Schließen ist harmlos:** Schließt jemand den Reservetab, legt die Erweiterung nach spätestens etwa 3 Sekunden einen neuen an.
-- **Fallback:** Gibt es gerade keinen Reservetab, öffnet die Erweiterung wie früher einen neuen Tab. Ein dabei geweckter schlafender angepinnter Tab wird wieder schlafen gelegt.
+In every window with pinned tabs, the extension keeps a hidden **spare tab**: a regular new tab, just like Ctrl+T opens it (including a custom new tab page), hidden with `tabs.hide` and fully loaded. When only one normal tab is left, the spare becomes its successor via `successorTabId`. On close, Firefox reveals the spare, so it *is* the new tab. There's a single switch, just like closing any other tab, and no pinned tab flashes up. The extension then creates the next spare in the background.
 
-### Grenzen
+- **Position:** The spare sits right after the pinned tabs, above all normal tabs. When the last normal tab closes, the spare appears above it and stays put while the closed tab collapses.
+- **Recognition:** The spare is marked with `sessions.setTabValue`. The marker belongs to the tab, not its URL, and survives browser restarts, so any new tab page works. Hidden tabs of other extensions are left alone.
+- **Never sleeps:** The spare is excluded from automatic unloading (`autoDiscardable: false`). If it gets unloaded anyway, e.g. after a restart or by another extension, it is reloaded right away.
+- **Fallback:** If there is no spare, a new tab is opened instead, and a pinned tab that Firefox woke up is put back to sleep.
 
-- Ein neuer Reservetab ist beim Anlegen für einen Moment ganz unten in der Tableiste sichtbar, und der Knopf „Neuer Tab“ verrutscht kurz. Firefox' Schnittstelle für Erweiterungen kann keinen Tab direkt versteckt erstellen.
-- Der Reservetab ist eine geladene Startseite und belegt etwas Speicher, einmal pro Fenster mit angepinnten Tabs. Er erscheint im Menü „Alle Tabs auflisten“ als „Neuer Tab“. Umbenennen lässt er sich nicht, weil Erweiterungen den Titel von Firefox-internen Seiten nicht ändern dürfen.
-- Deaktivierst oder entfernst du die Erweiterung, blendet Firefox die Reservetabs wieder ein. Du musst sie dann einmal von Hand schließen.
+### Limitations
 
-## Technik
+- A new spare is briefly visible at the bottom of the tab strip before it can be hidden, because the WebExtensions API can't create hidden tabs.
+- Each spare is a loaded new tab page and uses some memory (one per window with pinned tabs). It shows up as "New Tab" in "List all tabs". It can't be renamed, because extensions may not change the title of Firefox's internal pages.
+- If you disable or remove the extension, Firefox shows the spare tabs again; close them once by hand.
 
-- Manifest V3 mit `background.scripts`. Firefox führt das als Event-Page aus, die bei Bedarf gestartet wird. Die Listener werden auf oberster Ebene registriert, deshalb weckt jedes Tab-Ereignis die Seite zuverlässig auf. Der Code hält keinen wichtigen Zustand im Speicher. Was er sich merken muss, steht als Markierung am Tab.
-- Berechtigungen:
-  - `tabs`: Tabs abfragen.
-  - `tabHide`: Tabs verstecken. Beim ersten Mal zeigt Firefox einen Hinweis.
-  - `sessions`: Markierung des Reservetabs.
-- Mindestversion Firefox 142, wegen `data_collection_permissions`. Das Feld ist für neue Einreichungen bei AMO nötig.
-- Firefox liefert bei `tabs.query` in `tabs.onRemoved` den gerade geschlossenen Tab teilweise noch mit, weil er während der Schließ-Animation noch in der Leiste steht. Die Erweiterung filtert solche Tabs beim Zählen heraus, bezieht sie aber bei Positionen mit ein.
+### Permissions
 
-## Entwicklung
+- `tabs`: query tabs.
+- `tabHide`: hide the spare tab. Firefox shows a notice the first time.
+- `sessions`: mark the spare tab.
+
+## Development
 
 ```sh
 npm install
 npm run lint    # web-ext lint
-npm run build   # erzeugt dist/keep_normal_tab-<version>.zip
-npm start       # web-ext run: startet Firefox mit temporär geladener Erweiterung
+npm run build   # creates dist/keep_normal_tab-<version>.zip
+npm start       # web-ext run: starts Firefox with the extension loaded temporarily
 ```
 
-Zum schnellen Testen ohne `web-ext`: `about:debugging` → „Dieser Firefox“ → „Temporäres Add-on laden…“ → `extension/manifest.json` wählen. Die Erweiterung ist dann bis zum Neustart von Firefox geladen.
+Without `web-ext`: `about:debugging` → "This Firefox" → "Load Temporary Add-on…" → pick `extension/manifest.json`. It stays loaded until Firefox restarts.
 
-## Dauerhaft installieren (unlisted signieren)
+Manifest V3 with `background.scripts` (an event page in Firefox). Requires Firefox 142 or later because of `data_collection_permissions`, which AMO requires for new submissions.
 
-Release-Firefox installiert nur signierte Erweiterungen. Wenn du sie „unlisted“ signierst, bekommst du eine signierte `.xpi`, die nicht öffentlich auf AMO erscheint.
+## Permanent installation (unlisted signing)
 
-1. Bei <https://addons.mozilla.org> mit einem Firefox-Konto anmelden.
-2. API-Schlüssel erzeugen: <https://addons.mozilla.org/developers/addon/api/key/> → „Generate new credentials“. Du bekommst einen **JWT-Issuer** (z. B. `user:12345:67`) und ein **JWT-Secret**. Das Secret darfst du nicht committen.
-3. Signieren (PowerShell):
+Release builds of Firefox only install signed extensions. Signing as "unlisted" gives you a signed `.xpi` that isn't publicly listed on AMO.
+
+1. Sign in at <https://addons.mozilla.org> with a Firefox account.
+2. Create API credentials at <https://addons.mozilla.org/developers/addon/api/key/> → "Generate new credentials". You get a **JWT issuer** (e.g. `user:12345:67`) and a **JWT secret**. Never commit the secret.
+3. Sign (PowerShell):
    ```powershell
    $env:WEB_EXT_API_KEY = "user:12345:67"
-   $env:WEB_EXT_API_SECRET = "<dein secret>"
+   $env:WEB_EXT_API_SECRET = "<your secret>"
    npm run sign
    ```
-   Oder direkt: `npx web-ext sign --source-dir extension --channel=unlisted --api-key=... --api-secret=...`
-4. AMO prüft die Erweiterung automatisch, meist innerhalb weniger Minuten. Danach liegt die signierte Datei in `dist/` (`*.xpi`).
-5. Installieren: Die `.xpi` per Drag & Drop in Firefox ziehen, oder `about:addons` → Zahnrad → „Add-on aus Datei installieren…“.
-6. Für ein Update `version` in `extension/manifest.json` erhöhen und Schritt 3 wiederholen. AMO lehnt eine Version ab, die schon einmal hochgeladen wurde.
+   Or directly: `npx web-ext sign --source-dir extension --channel=unlisted --api-key=... --api-secret=...`
+4. AMO reviews the extension automatically, usually within a few minutes. The signed `.xpi` is then in `dist/`.
+5. Install it by dragging the `.xpi` into Firefox, or via `about:addons` → gear icon → "Install Add-on From File…".
+6. For updates, bump `version` in `extension/manifest.json` and repeat step 3. AMO rejects versions that were uploaded before.
 
-## Manuelle Testfälle
+## Manual test cases
 
-| Ausgangslage | Aktion | Erwartet |
+| Setup | Action | Expected |
 |---|---|---|
-| 2 angepinnte + 1 normaler Tab | normalen Tab schließen | neuer leerer normaler Tab ist aktiv |
-| 2 angepinnte + 3 normale Tabs | alle 3 normalen markieren (Strg+Klick) und schließen | genau ein neuer Tab |
-| keine angepinnten Tabs | Tabs schließen | Standardverhalten von Firefox |
-| angepinnte Tabs + Firefox View geöffnet | letzten normalen Tab schließen | neuer Tab trotzdem |
-| angepinnte + 1 normaler Tab | „Alle Tabs auflisten“ öffnen | genau ein versteckter „Neuer Tab“ pro Fenster |
-| beliebig | Fenster komplett schließen | kein Fehler, kein neues Fenster |
+| 2 pinned + 1 normal tab | close the normal tab | a new empty normal tab is active |
+| 2 pinned + 3 normal tabs | select all 3 normal tabs (Ctrl+click) and close them | exactly one new tab |
+| no pinned tabs | close tabs | default Firefox behavior |
+| any | close the whole window | no error, no new window |
+| pinned tabs + Firefox View open | close the last normal tab | a new tab anyway |
+| pinned + 1 normal tab | open "List all tabs" | exactly one hidden "New Tab" per window |

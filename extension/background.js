@@ -1,201 +1,112 @@
 "use strict";
 
 /*
- * Keep Normal Tab
- *
- * Ziel: Wird in einem Fenster mit angepinnten Tabs der letzte normale Tab
- * geschlossen, soll stattdessen ein neuer, leerer normaler Tab aktiv werden –
- * ohne dass kurz ein angepinnter Tab aufblitzt.
- *
- * Ablauf:
- *  - In jedem Fenster mit angepinnten Tabs hält die Erweiterung einen
- *    versteckten "Reserve-Tab": einen ganz normalen neuen Tab (so wie
- *    Strg+T ihn öffnet, also auch mit einer geänderten Startseite), der per
- *    tabs.hide ausgeblendet ist und fertig geladen bereitliegt.
- *  - Ist nur noch ein normaler Tab sichtbar, wird der Reserve-Tab per
- *    successorTabId als dessen Nachfolger gesetzt.
- *  - Beim Schließen blendet Firefox den Reserve-Tab ein und aktiviert ihn.
- *    Er IST damit der neue Tab – es gibt nur einen einzigen Wechsel.
- *  - Danach legt die Erweiterung im Hintergrund einen neuen Reserve-Tab an.
- *
- * Erkennung: Reserve-Tabs bekommen per sessions.setTabValue eine Markierung.
- * Die hängt am Tab selbst (nicht an seiner URL) und übersteht auch einen
- * Browser-Neustart. Deshalb funktioniert das mit jeder Startseite.
- *
- * Nie schlafen: Reserve-Tabs werden mit autoDiscardable = false vom
- * automatischen Entladen ausgenommen. Wird einer trotzdem entladen (z. B.
- * nach einem Neustart oder durch eine andere Erweiterung), lädt die
- * Erweiterung ihn sofort neu.
- *
- * Fallbacks:
- *  - Nimmt Firefox den Reserve-Tab nicht als Nachfolger, wird er (oder, falls
- *    keiner da ist, ein neuer Tab) aktiviert, und ein dabei geweckter
- *    schlafender angepinnter Tab wird wieder schlafen gelegt.
- *
- * Race-Condition-Schutz: Pro Fenster werden alle Prüfungen über eine
- * Promise-Kette serialisiert.
+ * Keeps a hidden, preloaded "spare" new tab in every window that has pinned
+ * tabs. When only one normal tab is left, the spare becomes its successor, so
+ * closing it reveals the spare instead of switching to a pinned tab.
  */
 
 const TAB_ID_NONE = browser.tabs.TAB_ID_NONE ?? -1;
+const SPARE_KEY = "keepNormalTabSpare"; // sessions tab value marking our spare
+const SPARE_COOLDOWN_MS = 3000; // guards against creating spares in a loop
 
-/** Schlüssel der Markierung per sessions.setTabValue. */
-const SPARE_KEY = "keepNormalTabSpare";
+const ignore = () => {};
 
-/** Hilfsseite einer früheren Experiment-Version; wird aufgeräumt. */
-const LEGACY_HELPER_URL = browser.runtime.getURL("helper.html");
+const queues = new Map(); // windowId -> promise chain, serializes work per window
+const lastSpareCreate = new Map(); // windowId -> timestamp
+const spareCache = new Map(); // tabId -> boolean
 
-/** Mindestabstand zwischen zwei Reserve-Tab-Erstellungen pro Fenster. */
-const SPARE_COOLDOWN_MS = 3000;
-
-/** @type {Map<number, Promise<void>>} windowId -> laufende Kette */
-const queues = new Map();
-
-/**
- * Kürzlich geschlossene Tab-IDs. Firefox liefert bei tabs.query innerhalb
- * von tabs.onRemoved den gerade geschlossenen Tab teilweise noch mit zurück.
- * @type {Set<number>}
- */
+// tabs.query inside tabs.onRemoved may still return the closed tab.
 const removedTabIds = new Set();
 
-/** @type {Map<number, number>} windowId -> Zeitpunkt der letzten Erstellung */
-const lastSpareCreate = new Map();
-
-// ---------------------------------------------------------------------------
-// Markierung der Reserve-Tabs
-
-/** Zwischenspeicher: tabId -> ist Reserve-Tab. @type {Map<number, boolean>} */
-const spareCache = new Map();
-
-async function isMarkedSpare(tab) {
+async function isSpare(tab) {
   if (tab.pinned) return false;
-  if (spareCache.has(tab.id)) return spareCache.get(tab.id);
-  let marked = false;
-  try {
-    marked = (await browser.sessions.getTabValue(tab.id, SPARE_KEY)) === true;
-  } catch {
-    // Tab weg o. Ä.
+  if (!spareCache.has(tab.id)) {
+    const value = await browser.sessions.getTabValue(tab.id, SPARE_KEY).catch(ignore);
+    spareCache.set(tab.id, value === true);
   }
-  spareCache.set(tab.id, marked);
-  return marked;
+  return spareCache.get(tab.id);
 }
 
-async function markSpare(tabId) {
+function markSpare(tabId) {
   spareCache.set(tabId, true);
-  try {
-    await browser.sessions.setTabValue(tabId, SPARE_KEY, true);
-  } catch {
-    // egal
-  }
+  return browser.sessions.setTabValue(tabId, SPARE_KEY, true).catch(ignore);
 }
 
-async function unmarkSpare(tabId) {
+function unmarkSpare(tabId) {
   spareCache.set(tabId, false);
-  try {
-    await browser.sessions.removeTabValue(tabId, SPARE_KEY);
-  } catch {
-    // egal
-  }
-}
-
-// ---------------------------------------------------------------------------
-
-function enqueue(windowId, task) {
-  const prev = queues.get(windowId) || Promise.resolve();
-  const next = prev.then(task).catch((err) => {
-    console.error("Keep Normal Tab:", err);
-  });
-  queues.set(windowId, next);
-  next.then(() => {
-    if (queues.get(windowId) === next) queues.delete(windowId);
-  });
-  return next;
+  return browser.sessions.removeTabValue(tabId, SPARE_KEY).catch(ignore);
 }
 
 function schedule(windowId) {
   if (windowId == null || windowId === browser.windows.WINDOW_ID_NONE) return;
-  enqueue(windowId, () => syncWindow(windowId));
+  const next = (queues.get(windowId) || Promise.resolve())
+    .then(() => syncWindow(windowId))
+    .catch((err) => console.error("Keep Normal Tab:", err));
+  queues.set(windowId, next);
+  next.then(() => {
+    if (queues.get(windowId) === next) queues.delete(windowId);
+  });
 }
 
 async function syncWindow(windowId) {
-  let tabs;
-  try {
-    tabs = await browser.tabs.query({ windowId });
-  } catch {
-    return; // Fenster existiert nicht mehr.
-  }
-  // Letzte Position in der Tableiste, INKLUSIVE gerade geschlossener Tabs:
-  // Firefox hält einen geschlossenen Tab während der Schließ-Animation noch
-  // kurz in der Leiste. Würde der neue Reserve-Tab ohne ihn berechnet, landete
-  // er eine Position zu weit oben – über dem gerade eingeblendeten Tab.
-  const lastIndex = Math.max(...tabs.map((t) => t.index));
+  let tabs = await browser.tabs.query({ windowId }).catch(ignore);
+  if (!tabs?.length) return;
 
+  // Include tabs that are still animating closed, otherwise a new spare would
+  // be inserted above the tab that was just revealed.
+  const lastIndex = Math.max(...tabs.map((t) => t.index));
   tabs = tabs.filter((t) => !removedTabIds.has(t.id));
   if (tabs.length === 0) return;
 
-  // Hilfstabs der alten Experiment-Version entfernen.
-  const legacy = tabs.filter((t) => t.url === LEGACY_HELPER_URL && !t.active);
-  if (legacy.length > 0 && legacy.length < tabs.length) {
-    await removeTabs(legacy);
-    tabs = tabs.filter((t) => !legacy.includes(t));
-  }
-
-  // Reserve-Tabs bestimmen.
   const spares = [];
   for (const t of tabs) {
-    if (!(await isMarkedSpare(t))) continue;
+    if (!(await isSpare(t))) continue;
     if (t.hidden) {
       spares.push(t);
     } else if (t.active) {
-      // Firefox hat ihn beim Schließen eingeblendet und aktiviert: Er ist
-      // jetzt ein ganz normaler Tab. Sofort einen neuen Reserve-Tab erlauben.
+      // Firefox revealed it as successor: it is a regular tab now.
       await unmarkSpare(t.id);
       lastSpareCreate.delete(windowId);
     } else {
-      // Sichtbar, aber nicht aktiv (z. B. nach einem Neustart sichtbar
-      // wiederhergestellt): wieder verstecken.
+      // Restored visible after a browser restart.
       await hideTab(t.id);
       spares.push({ ...t, hidden: true });
     }
   }
-  const spareIds = new Set(spares.map((t) => t.id));
 
-  const real = tabs.filter((t) => !spareIds.has(t.id));
-  const pinned = real.filter((t) => t.pinned);
-  // Nur SICHTBARE normale Tabs zählen. Versteckte Tabs (z. B. Firefox View
-  // "about:firefoxview" oder von anderen Erweiterungen ausgeblendete Tabs)
-  // stehen nicht in der Tableiste.
-  const allNormal = real.filter((t) => !t.pinned);
+  const others = tabs.filter((t) => !spares.some((s) => s.id === t.id));
+  const pinned = others.filter((t) => t.pinned);
+  const allNormal = others.filter((t) => !t.pinned);
+  // Hidden tabs (Firefox View, other extensions) are not in the tab strip.
   const normal = allNormal.filter((t) => !t.hidden);
 
   if (pinned.length === 0) {
-    // Standardverhalten von Firefox; Reserve-Tabs werden nicht gebraucht.
     if (normal.length > 0) await removeTabs(spares);
     return;
   }
 
   if (normal.length === 0) {
     await recoverLastNormalTab(windowId, tabs, pinned, spares);
-    return; // Die dadurch ausgelösten Events stoßen den nächsten Abgleich an.
+    return;
   }
 
   const spare = await ensureSpare(windowId, spares, lastIndex + 1, pinned.length);
 
   if (normal.length === 1) {
-    if (spare) await setSuccessor(normal[0], spare.id);
+    if (spare && normal[0].successorTabId !== spare.id) {
+      await setSuccessor(normal[0].id, spare.id);
+    }
     await clearSuccessors(allNormal.filter((t) => t !== normal[0]), spare, pinned);
   } else {
     await clearSuccessors(allNormal, spare, pinned);
   }
 }
 
-/**
- * Fallback: Kein normaler Tab sichtbar (Firefox hat den Reserve-Tab nicht
- * genommen, oder es gab noch keinen). Reserve-Tab einblenden bzw. neuen Tab
- * öffnen.
- */
+// Fallback when only pinned tabs are visible: reveal the spare or open a tab.
 async function recoverLastNormalTab(windowId, tabs, pinned, spares) {
   const wokenTab = tabs.find((t) => t.active && t.pinned);
-  // Ist gerade ein versteckter Tab wie Firefox View aktiv, nicht wegspringen.
+  // Don't pull the user out of Firefox View.
   const viewingHidden = tabs.some(
     (t) => t.active && t.hidden && !spares.some((s) => s.id === t.id),
   );
@@ -203,186 +114,119 @@ async function recoverLastNormalTab(windowId, tabs, pinned, spares) {
   const [spare, ...extra] = spares;
   await removeTabs(extra);
 
-  let done = false;
+  let revealed = false;
   if (spare) {
     try {
       await unmarkSpare(spare.id);
       await browser.tabs.show(spare.id);
       if (!viewingHidden) await browser.tabs.update(spare.id, { active: true });
       lastSpareCreate.delete(windowId);
-      done = true;
+      revealed = true;
     } catch {
-      // dann eben neuen Tab öffnen
+      // fall through and open a new tab
     }
   }
-  if (!done) {
-    await browser.tabs.create({
-      windowId,
-      active: !viewingHidden,
-      index: pinned.length, // direkt hinter den angepinnten Tabs
-    });
+  if (!revealed) {
+    await browser.tabs.create({ windowId, active: !viewingHidden, index: pinned.length });
   }
 
-  // Hat Firefox einen schlafenden angepinnten Tab aktiviert: wieder
-  // schlafen legen.
+  // Put a pinned tab that Firefox woke up back to sleep.
   if (wokenTab && (wokenTab.discarded || wokenTab.status === "loading")) {
-    try {
-      await browser.tabs.discard(wokenTab.id);
-    } catch {
-      // egal
-    }
+    await browser.tabs.discard(wokenTab.id).catch(ignore);
   }
 }
 
-/** Genau einen versteckten, wachen Reserve-Tab pro Fenster sicherstellen. */
 async function ensureSpare(windowId, spares, endIndex, homeIndex) {
   const [spare, ...extra] = spares;
   await removeTabs(extra);
   if (spare) {
-    await moveSpareHome(spare, homeIndex);
+    await moveTo(spare, homeIndex);
     await keepAwake(spare);
     return spare;
   }
 
-  const last = lastSpareCreate.get(windowId) ?? 0;
-  const wait = last + SPARE_COOLDOWN_MS - Date.now();
+  const wait = (lastSpareCreate.get(windowId) ?? 0) + SPARE_COOLDOWN_MS - Date.now();
   if (wait > 0) {
-    // Schutz gegen Endlosschleifen; später erneut versuchen.
     setTimeout(() => schedule(windowId), wait + 50);
     return null;
   }
   lastSpareCreate.set(windowId, Date.now());
 
-  let tab;
-  try {
-    // Ohne URL: Firefox öffnet seinen normalen neuen Tab (wie Strg+T).
-    // Ganz ans Ende, damit er beim kurzen Auftauchen vor dem Verstecken
-    // keine anderen Tabs in der Tableiste verschiebt.
-    tab = await browser.tabs.create({ windowId, active: false, index: endIndex });
-  } catch (err) {
-    console.error("Keep Normal Tab: Reserve-Tab nicht erstellt:", err);
-    return null;
-  }
+  // A tab can't be created hidden, so it is briefly visible: create it at the
+  // end where it doesn't shift other tabs, and move it only once hidden.
+  // Without a URL Firefox opens its regular new tab page.
+  const tab = await browser.tabs
+    .create({ windowId, active: false, index: endIndex })
+    .catch((err) => console.error("Keep Normal Tab: could not create spare:", err));
+  if (!tab) return null;
+
   await markSpare(tab.id);
   if (!(await hideTab(tab.id))) {
-    // Verstecken nicht möglich: Tab wieder schließen, damit kein leerer
-    // Tab herumsteht.
     await removeTabs([tab]);
-    console.error("Keep Normal Tab: Reserve-Tab nicht versteckt.");
     return null;
   }
-  // Erst jetzt, versteckt und damit unsichtbar, an seinen Platz schieben.
-  await moveSpareHome(tab, homeIndex);
+  // Right after the pinned tabs, i.e. above the last normal tab: when that tab
+  // closes, the spare appears above it and stays put while it collapses.
+  await moveTo(tab, homeIndex);
   await keepAwake(tab);
   return { ...tab, hidden: true };
 }
 
-/**
- * Der Reserve-Tab wohnt direkt hinter den angepinnten Tabs, also ÜBER allen
- * normalen Tabs. Wird der letzte normale Tab geschlossen, erscheint der
- * Reserve-Tab dadurch oberhalb des wegklappenden Tabs und bleibt still
- * stehen – genau wie beim Firefox-Standard, der auf den oberen Nachbarn
- * wechselt. Lag er darunter, rutschte er sichtbar nach oben, sobald der
- * geschlossene Tab weggeklappt war. Versteckte Tabs zu verschieben ist
- * unsichtbar.
- */
-async function moveSpareHome(spare, homeIndex) {
-  if (spare.index === homeIndex) return;
-  try {
-    await browser.tabs.move(spare.id, { index: homeIndex });
-  } catch {
-    // egal
-  }
+async function moveTo(tab, index) {
+  if (tab.index !== index) await browser.tabs.move(tab.id, { index }).catch(ignore);
 }
 
-/** Reserve-Tab darf nie schlafen. */
 async function keepAwake(tab) {
   if (tab.autoDiscardable !== false) {
-    try {
-      await browser.tabs.update(tab.id, { autoDiscardable: false });
-    } catch {
-      // egal
-    }
+    await browser.tabs.update(tab.id, { autoDiscardable: false }).catch(ignore);
   }
   if (tab.discarded) {
-    try {
-      await browser.tabs.reload(tab.id);
-    } catch {
-      // Lässt er sich nicht neu laden, durch einen frischen ersetzen.
-      await removeTabs([tab]);
-    }
+    await browser.tabs.reload(tab.id).catch(() => removeTabs([tab]));
   }
 }
 
-async function hideTab(tabId) {
-  try {
-    await browser.tabs.hide(tabId);
-    return true;
-  } catch {
-    return false;
-  }
+function hideTab(tabId) {
+  return browser.tabs.hide(tabId).then(() => true, () => false);
 }
 
-async function setSuccessor(lastNormal, successorId) {
-  if (lastNormal.successorTabId !== successorId) {
-    await updateSuccessor(lastNormal.id, successorId);
-  }
+function setSuccessor(tabId, successorTabId) {
+  return browser.tabs.update(tabId, { successorTabId }).catch(ignore);
 }
 
-/** Eigene Nachfolger-Einträge (auf Reserve-Tab oder angepinnte) entfernen. */
+// Remove successors that point at our spare or at pinned tabs.
 async function clearSuccessors(tabs, spare, pinned) {
   const ours = new Set(pinned.map((t) => t.id));
   if (spare) ours.add(spare.id);
   for (const t of tabs) {
-    if (ours.has(t.successorTabId)) await updateSuccessor(t.id, TAB_ID_NONE);
-  }
-}
-
-async function updateSuccessor(tabId, successorTabId) {
-  try {
-    await browser.tabs.update(tabId, { successorTabId });
-  } catch {
-    // Tab inzwischen geschlossen o. Ä. – egal.
+    if (ours.has(t.successorTabId)) await setSuccessor(t.id, TAB_ID_NONE);
   }
 }
 
 async function removeTabs(tabs) {
   if (tabs.length === 0) return;
   tabs.forEach((t) => spareCache.delete(t.id));
-  try {
-    await browser.tabs.remove(tabs.map((t) => t.id));
-  } catch {
-    // egal
-  }
+  await browser.tabs.remove(tabs.map((t) => t.id)).catch(ignore);
 }
 
-// ---------------------------------------------------------------------------
-// Events
-
-browser.tabs.onRemoved.addListener((tabId, removeInfo) => {
+browser.tabs.onRemoved.addListener((tabId, info) => {
   spareCache.delete(tabId);
-  if (removeInfo.isWindowClosing) return;
+  if (info.isWindowClosing) return;
   removedTabIds.add(tabId);
   setTimeout(() => removedTabIds.delete(tabId), 5000);
-  schedule(removeInfo.windowId);
+  schedule(info.windowId);
 });
-
 browser.tabs.onCreated.addListener((tab) => schedule(tab.windowId));
 browser.tabs.onActivated.addListener((info) => schedule(info.windowId));
-browser.tabs.onAttached.addListener((tabId, info) => schedule(info.newWindowId));
 browser.tabs.onMoved.addListener((tabId, info) => schedule(info.windowId));
+browser.tabs.onAttached.addListener((tabId, info) => schedule(info.newWindowId));
 browser.tabs.onDetached.addListener((tabId, info) => schedule(info.oldWindowId));
-
 browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => schedule(tab.windowId), {
   properties: ["pinned", "hidden", "discarded"],
 });
-
 browser.windows.onRemoved.addListener((windowId) => {
   queues.delete(windowId);
   lastSpareCreate.delete(windowId);
 });
 
-// Beim Start (und jedem Aufwachen der Event-Page) alle Fenster abgleichen.
-browser.windows.getAll().then((windows) => {
-  for (const w of windows) schedule(w.id);
-});
+// Runs on startup and whenever the event page wakes up.
+browser.windows.getAll().then((windows) => windows.forEach((w) => schedule(w.id)));

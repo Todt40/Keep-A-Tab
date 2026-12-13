@@ -32,6 +32,7 @@ The spare is marked with `sessions.setTabValue`, so it is recognized after a bro
 
 - When a new spare is prepared, it is visible at the bottom of the tab strip for a moment, because the WebExtensions API can't create hidden tabs directly.
 - Each spare is a loaded new tab page and uses some memory (one per window with pinned tabs). It appears as "New Tab" in "List all tabs" and can't be renamed.
+- "Close duplicate empty new tabs" recognizes Firefox's own new tab page and new tab pages provided by other extensions, but not new tabs that redirect to a regular website.
 - If you disable or remove the extension, Firefox shows the hidden spare tabs again. Close them once by hand.
 
 ## Permissions
@@ -58,7 +59,7 @@ npm run build   # creates dist/keep_a_tab-<version>.zip
 
 Without `web-ext`: open `about:debugging` → "This Firefox" → "Load Temporary Add-on…" and pick `extension/manifest.json`. It stays loaded until Firefox restarts.
 
-The extension uses Manifest V3 with an event page (`background.scripts`). The logic is in [`extension/background.js`](extension/background.js), the settings and welcome page in [`extension/options.html`](extension/options.html).
+The extension uses Manifest V3 with an event page (`background.scripts`). The logic is in [`extension/background.js`](extension/background.js), the settings page (also used as the toolbar popup and the welcome page) in [`extension/options.html`](extension/options.html).
 
 ### Manual test cases
 
@@ -73,3 +74,4 @@ The extension uses Manifest V3 with an event page (`background.scripts`). The lo
 | "Close duplicate empty new tabs" on | open several new tabs, switch to another tab | only one empty new tab remains |
 | "Keep a normal tab open" off | close the last normal tab | default Firefox behavior, the hidden tab is gone |
 | fresh install | install the add-on | welcome page with both options opens |
+| any | click Keep A Tab in the extensions menu | compact popup with both options |

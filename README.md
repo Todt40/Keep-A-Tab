@@ -20,13 +20,14 @@ Wenn in einem Fenster angepinnte Tabs vorhanden sind und der letzte **normale** 
 - Ganz verhindern lässt sich das kurze Aufblitzen nicht: Firefox wählt den nächsten Tab aus, bevor eine Erweiterung vom Schließen erfährt.
 - Firefox liefert bei `tabs.query` in `tabs.onRemoved` den gerade geschlossenen Tab teilweise noch mit. Die Erweiterung filtert solche IDs deshalb heraus.
 
-## Experiment: versteckter Hilfstab (Branch `experiment/hidden-tab`)
+## Experiment: versteckter Reservetab (Branch `experiment/hidden-tab`)
 
-In jedem Fenster mit angepinnten Tabs legt die Erweiterung einen versteckten Hilfstab mit einer leeren Seite an (`helper.html`). Ist nur noch ein normaler Tab übrig, wird der Hilfstab sein Nachfolger. Beim Schließen soll Firefox also kurz die leere Seite zeigen statt einen angepinnten Tab. Danach öffnet die Erweiterung den neuen Tab und versteckt den Hilfstab wieder. Nimmt Firefox den versteckten Tab nicht als Nachfolger, greift der bisherige Fallback: Ein dabei geweckter schlafender angepinnter Tab wird wieder schlafen gelegt.
+In jedem Fenster mit angepinnten Tabs hält die Erweiterung einen versteckten **Reservetab** bereit. Das ist ein ganz normaler neuer Tab mit fertig geladener Startseite, der per `tabs.hide` ausgeblendet ist. Ist nur noch ein normaler Tab sichtbar, wird der Reservetab per `successorTabId` sein Nachfolger. Beim Schließen blendet Firefox den Reservetab ein, und er *ist* dann der neue Tab. Es gibt also nur einen Wechsel, wie beim normalen Schließen eines Tabs, und kein angepinnter Tab blitzt auf. Danach legt die Erweiterung im Hintergrund einen neuen Reservetab an.
 
-- Braucht die Berechtigungen `tabs` (Hilfstab an seiner URL erkennen) und `tabHide` (Tab verstecken). Beim ersten Verstecken zeigt Firefox einen Hinweis.
-- Der Hilfstab erscheint im Menü „Alle Tabs auflisten“ und wird mit der Sitzung gespeichert.
-- Deaktivierst oder entfernst du die Erweiterung, blendet Firefox die Hilfstabs wieder ein. Du musst sie dann einmal von Hand schließen.
+- Braucht die Berechtigungen `tabs` (Tabs erkennen), `tabHide` (Tabs verstecken; beim ersten Mal zeigt Firefox einen Hinweis) und `storage` (merkt sich die Reservetabs; dafür zeigt Firefox keinen Hinweis).
+- Der Reservetab ist eine geladene Startseite und belegt etwas Speicher, einmal pro Fenster mit angepinnten Tabs.
+- Beim Anlegen eines neuen Reservetabs kann er für einen Moment am Ende der Tableiste aufblitzen, bevor er versteckt wird. Einen Tab direkt versteckt zu erstellen, erlaubt die API nicht.
+- Deaktivierst oder entfernst du die Erweiterung, blendet Firefox die Reservetabs wieder ein. Du musst sie dann einmal von Hand schließen.
 
 ## Entwicklung
 

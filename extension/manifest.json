@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Keep Normal Tab",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Hält in jedem Fenster mindestens einen normalen (nicht angepinnten) Tab offen, statt beim Schließen des letzten normalen Tabs zu einem angepinnten Tab zu springen.",
   "permissions": [
     "tabs",
-    "tabHide"
+    "tabHide",
+    "storage"
   ],
   "icons": {
     "48": "icons/icon.svg",

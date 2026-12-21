@@ -84,8 +84,9 @@ Open Source (MIT): https://github.com/Todt40/Keep-A-Tab
 | Field | Value |
 |---|---|
 | Categories (Firefox) | Tabs |
-| Tags | tabs, pinned tabs, new tab, tab management |
+| Tags | new tab (AMO only offers predefined tags) |
 | License | MIT License |
+| Icon | `store/icon-128.png` |
 | Privacy policy | none needed (no data collection) |
 | Homepage | https://github.com/Todt40/Keep-A-Tab |
 | Support site | https://github.com/Todt40/Keep-A-Tab/issues |

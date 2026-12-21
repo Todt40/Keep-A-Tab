@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Keep A Tab",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Keeps a normal tab open: closing the last unpinned tab opens a new one instead of jumping to a pinned tab. Uses a hidden spare tab.",
   "permissions": [
     "tabs",

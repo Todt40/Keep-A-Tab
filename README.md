@@ -72,6 +72,7 @@ The extension uses Manifest V3 with an event page (`background.scripts`). The lo
 | pinned tabs + Firefox View open | close the last normal tab | a new tab anyway |
 | pinned + 1 normal tab | open "List all tabs" | exactly one hidden "New Tab" per window |
 | "Close duplicate empty new tabs" on | open several new tabs, switch to another tab | only one empty new tab remains |
+| "Close duplicate empty new tabs" on | enter a slow URL in a new tab, open another new tab while it loads | the loading tab stays open |
 | "Keep a normal tab open" off | close the last normal tab | default Firefox behavior, the hidden tab is gone |
 | fresh install | install the add-on | welcome page with both options opens |
 | any | click Keep A Tab in the extensions menu | compact popup with both options |

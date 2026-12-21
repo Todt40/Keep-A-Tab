@@ -124,12 +124,14 @@ async function syncWindow(windowId) {
 
 // Keeps one empty new tab per window: the active one, otherwise the most
 // recently used. The active tab is never closed, since its address bar may
-// hold text the user is typing.
+// hold text the user is typing. Neither is a loading tab: until the entered
+// page responds, its URL is still that of the new tab page.
 async function closeDuplicateNewTabs(tabs) {
   const empty = tabs.filter(
     (t) =>
       !t.pinned &&
       !t.hidden &&
+      t.status !== "loading" &&
       (NEW_TAB_URLS.has(t.url) || (customNewTabUrl && t.url === customNewTabUrl)),
   );
   if (empty.length < 2) return [];
@@ -257,10 +259,11 @@ browser.tabs.onAttached.addListener((tabId, info) => schedule(info.newWindowId))
 browser.tabs.onDetached.addListener((tabId, info) => schedule(info.oldWindowId));
 browser.tabs.onUpdated.addListener(
   (tabId, changeInfo, tab) => {
-    if (changeInfo.url && !settings.closeDuplicateNewTabs) return;
+    // URL and status only matter for finding duplicate new tabs.
+    if ((changeInfo.url || changeInfo.status) && !settings.closeDuplicateNewTabs) return;
     schedule(tab.windowId);
   },
-  { properties: ["pinned", "hidden", "discarded", "url"] },
+  { properties: ["pinned", "hidden", "discarded", "status", "url"] },
 );
 browser.windows.onRemoved.addListener((windowId) => {
   queues.delete(windowId);
